@@ -1,16 +1,16 @@
 # 工作台 · dsh-workbench
 
-一个 DeepSeek Harness 插件：把 TAPD 的需求与缺陷、GitLab 的 MR、GitHub 的 PR 收进左侧栏的同一个面板，按平台分标签，概览、搜索、筛选和少量操作都在这里完成。
+一个 DeepSeek Harness 插件：把 TAPD 的需求与缺陷、GitLab 的 MR、GitHub 的 PR 收进左侧栏的同一个面板，按平台分标签，支持搜索、筛选和常用 MR 操作。
 
-![概览](assets/overview.png)
+![GitLab 工作台使用 Maid Atelier 深色主题](assets/overview.png)
 
 ## 功能
 
-- **概览**：三个平台各一行统计（TAPD 需求 / 缺陷、GitLab 我建的 MR / 待 CR、GitHub 开放 PR），下面是合并后的待办列表。
-- **平台标签**：TAPD 分需求、缺陷；GitLab 分「我建的MR」「待审查的MR」；GitHub 默认按仓库分组，可切换为单列表。
+- **平台标签**：TAPD 分「我的需求」「我的缺陷」；GitLab 分「我建的MR」「待审查的MR」；GitHub 默认按仓库分组，可切换为单列表。
 - **搜索与筛选**：按标题、项目或编号搜索，配合类型与状态筛选；GitHub 和 GitLab 默认只看开放状态，包含草稿。
 - **操作**：GitLab MR 可切换草稿 / 就绪、关闭、批准；启用 Forge bundle 后，点 MR 右上角的图标可在当前会话打开 diff 并发布行内评论。
 - **设置**：平台排序、子标签排序和连接参数，保存在 DSH 宿主的凭据存储里。
+- **主题**：跟随 DSH 当前的浅色或深色主题。宿主未提供配色时使用深色。
 
 | 平台 | 读取内容 | 认证方式 |
 | --- | --- | --- |

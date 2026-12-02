@@ -1,16 +1,16 @@
 # Workbench · dsh-workbench
 
-A DeepSeek Harness plugin that gathers your TAPD stories and bugs, GitLab merge requests and GitHub pull requests into one panel in the left sidebar — one tab per platform, with an overview, search, filters and a few MR actions.
+A DeepSeek Harness plugin that gathers your TAPD stories and bugs, GitLab merge requests and GitHub pull requests into one panel in the left sidebar — one tab per platform, with search, filters and common MR actions.
 
-![Overview](assets/overview.png)
+![GitLab workbench in the Maid Atelier dark theme](assets/overview.png)
 
 ## What it does
 
-- **Overview**: one summary card per platform (TAPD stories / bugs, GitLab own MRs / reviews waiting on you, GitHub open PRs) above a combined list.
 - **Platform tabs**: TAPD splits into stories and bugs; GitLab into "My MRs" and "Waiting for my review"; GitHub groups by repository with a flat-list toggle.
 - **Search and filters**: search by title, project or number, combined with type and status filters. GitHub and GitLab default to open items, drafts included.
 - **Actions**: for GitLab MRs, toggle draft/ready, close, or approve. With the Forge bundle enabled, open the diff in the current session and post inline review comments.
 - **Settings**: platform order, sub-tab order and connection values, stored in the DSH host credential store.
+- **Theme** follows the active DSH light or dark palette and uses dark colors if the host provides no palette.
 
 | Platform | Reads | Authentication |
 | --- | --- | --- |
