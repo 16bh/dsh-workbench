@@ -1,0 +1,57 @@
+{
+  "name": "dsh-workbench",
+  "version": "0.1.0",
+  "description": "把 TAPD 需求与缺陷、GitLab MR、GitHub PR 汇总到 DSH 左侧栏的工作台面板",
+  "type": "module",
+  "license": "MIT",
+  "author": "16bh",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "tapd",
+    "gitlab",
+    "github",
+    "dashboard"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/16bh/dsh-workbench.git"
+  },
+  "homepage": "https://github.com/16bh/dsh-workbench#readme",
+  "bugs": {
+    "url": "https://github.com/16bh/dsh-workbench/issues"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "connectors",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "client.js",
+    "assets",
+    "screenshots.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}
