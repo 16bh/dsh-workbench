@@ -305,7 +305,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function Item({ item, provider, activeGroup, showKind, grouped, onMrUpdate }) {
+    function Item({ item, provider, activeGroup, showKind, grouped, onMrUpdate, onCopy }) {
       const [menu, setMenu] = useState(null)
       const [confirmClose, setConfirmClose] = useState(false)
       const [pending, setPending] = useState(false)
@@ -314,32 +314,55 @@ window.__ModuleLoader__.load({
       const menuButton = useRef(null)
       const canApprove = provider.canApproveMr && activeGroup === 'review' && item.groups.includes('review')
       const canOpenForge = provider.id === 'gitlab' && Boolean(openForgeReview)
+      const canCopy = provider.id === 'tapd'
+
+      function dismissMenu() {
+        setMenu(null)
+        setConfirmClose(false)
+      }
 
       useEffect(() => {
-        if (!menu) return
+        if (!menu || pending) return
         function dismiss(event) {
-          if (!actions.current?.contains(event.target)) setMenu(null)
+          if (!actions.current?.contains(event.target)) dismissMenu()
         }
         document.addEventListener('pointerdown', dismiss)
         return () => document.removeEventListener('pointerdown', dismiss)
-      }, [menu])
+      }, [menu, pending])
 
       function toggleMenu() {
+        if (menu) {
+          dismissMenu()
+          return
+        }
         const button = menuButton.current
         const pane = button.closest('.dsh-wb-scroll')
         const space = (pane?.getBoundingClientRect().bottom ?? window.innerHeight) - button.getBoundingClientRect().bottom
-        const menuHeight = canApprove ? 120 : 90
-        setMenu(menu ? null : space < menuHeight ? 'above' : 'below')
+        const menuHeight = canCopy ? 48 : canApprove ? 120 : 90
+        setMenu(space < menuHeight ? 'above' : 'below')
+      }
+
+      async function copyTapdItem() {
+        setError('')
+        const title = item.title.replace(/[\r\n]+/g, ' ') || '未命名'
+        try {
+          await navigator.clipboard.writeText(`【${title}】\n${item.url}`)
+          if (actions.current?.contains(document.activeElement)) menuButton.current?.focus({ preventScroll: true })
+          dismissMenu()
+          onCopy()
+        } catch {
+          setError('复制失败，请检查剪贴板权限后重试。')
+        }
       }
 
       async function update(operation) {
-        setMenu(null)
+        if (operation !== 'close') dismissMenu()
         setPending(true)
         setError('')
         try {
           const result = await request({ id: provider.id, action: 'update-mr', item: item.id, url: item.url,
             operation, headSha: item.headSha })
-          setConfirmClose(false)
+          dismissMenu()
           onMrUpdate(provider.id, item.id, result)
         } catch (failure) {
           setError(failure.message)
@@ -361,11 +384,17 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function cancelClose() {
+        if (pending) return
+        dismissMenu()
+        if (confirmClose) setError('')
+        menuButton.current?.focus()
+      }
+
       function onEscape(event) {
         if (event.key !== 'Escape' || !menu) return
         event.stopPropagation()
-        setMenu(null)
-        menuButton.current?.focus()
+        cancelClose()
       }
 
       const date = item.updatedAt ? new Date(item.updatedAt) : null
@@ -377,24 +406,34 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-wb-item-head' },
           h('a', { className: 'dsh-wb-title', href: item.url, target: '_blank', rel: 'noopener noreferrer' },
             item.title || '未命名'),
-          (canEdit || canOpenForge) && h('div', {
+          (canEdit || canOpenForge || canCopy) && h('div', {
             className: 'dsh-wb-mr-actions', onKeyDown: onEscape, ref: actions,
-            onBlur: event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(null) },
+            onBlur: event => {
+              if (!pending && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismissMenu()
+            },
           },
             canOpenForge && h('button', {
               className: 'dsh-wb-mr-trigger', type: 'button', title: '在 Forge 审查', 'aria-label': '在 Forge 审查',
               disabled: pending || confirmClose, onClick: openReview,
             }, h(IconBranchOutlineRegular, { size: 16, 'aria-hidden': true })),
-            canEdit && h('button', {
-              className: 'dsh-wb-mr-trigger', type: 'button', ref: menuButton, 'aria-label': '更多 MR 操作',
-              'aria-expanded': Boolean(menu), disabled: pending || confirmClose, onClick: toggleMenu,
+            (canEdit || canCopy) && h('button', {
+              className: 'dsh-wb-mr-trigger', type: 'button', ref: menuButton, 'aria-label': canCopy ? '更多 TAPD 操作' : '更多 MR 操作',
+              'aria-expanded': Boolean(menu), disabled: pending, onClick: toggleMenu,
             }, icon(IconEllipsisOutlineRegular) || '⋯'),
-            menu && h('div', { className: 'dsh-wb-mr-menu', 'data-direction': menu, role: 'group', 'aria-label': 'MR 操作' },
-              canApprove && h('button', { type: 'button', onClick: () => update('approve') }, 'Approve'),
-              h('button', { type: 'button', onClick: () => update(isDraft ? 'ready' : 'draft') },
+            menu && h('div', { className: 'dsh-wb-mr-menu', 'data-direction': menu, role: 'group', 'aria-label': canCopy ? 'TAPD 操作' : 'MR 操作' },
+              canCopy && h('button', { type: 'button', onClick: copyTapdItem }, '复制标题和链接'),
+              canApprove && h('button', { type: 'button', disabled: confirmClose, onClick: () => update('approve') }, 'Approve'),
+              canEdit && h('button', { type: 'button', disabled: confirmClose, onClick: () => update(isDraft ? 'ready' : 'draft') },
                 isDraft ? 'Mark as ready' : 'Mark as draft'),
-              h('button', { type: 'button', className: 'dsh-wb-danger',
-                onClick: () => { setMenu(null); setConfirmClose(true); setError('') } }, 'Close merge request')))),
+              canEdit && h('div', { className: 'dsh-wb-mr-close' },
+                h('button', { type: 'button', className: 'dsh-wb-danger', 'data-confirming': confirmClose,
+                  onClick: () => { setConfirmClose(true); setError('') } }, 'Close merge request'),
+                confirmClose && h('div', {
+                  className: 'dsh-wb-mr-close-confirm', role: 'group', 'aria-label': '确认关闭 MR',
+                },
+                  h('button', { type: 'button', className: 'dsh-wb-danger', disabled: pending,
+                    onClick: event => { if (event.detail < 2) update('close') } }, pending ? '正在关闭…' : '确认关闭'),
+                  h('button', { type: 'button', autoFocus: true, disabled: pending, onClick: cancelClose }, '取消')))))),
         h('div', { className: 'dsh-wb-row-foot' },
           h('div', { className: 'dsh-wb-meta dsh-wb-row-meta' },
             showKind && h('span', { className: 'dsh-wb-kind' }, provider.groups[item.groups[0]]),
@@ -411,12 +450,6 @@ window.__ModuleLoader__.load({
             item.checks && h(Badge, { value: item.checks, prefix: '检查' }),
             item.review && h(Badge, { value: item.review, prefix: '评审' }),
             pending && !confirmClose && h('span', { role: 'status' }, '处理中…'))),
-        confirmClose && h('div', { className: 'dsh-wb-confirm', role: 'group', 'aria-label': '确认关闭 MR' },
-          h('p', null, '关闭「' + item.title + '」？'),
-          h('div', { className: 'dsh-wb-actions' },
-            h('button', { type: 'button', disabled: pending, onClick: () => { setConfirmClose(false); setError('') } }, '取消'),
-            h('button', { type: 'button', className: 'dsh-wb-danger', disabled: pending,
-              onClick: () => update('close') }, pending ? '正在关闭…' : '确认关闭'))),
         error && h('p', { role: 'alert' }, error),
       )
     }
@@ -654,7 +687,8 @@ window.__ModuleLoader__.load({
               : groupForSource === 'review' ? '暂无待评审的 MR' : '暂无条目'),
           !needsSetup && items.length > 0 && h(ItemList, { items, grouped, renderRow: (item, inGroup) =>
             h(Item, { key: version + ':' + item.id, item, provider: source, activeGroup, grouped: inGroup,
-              showKind: !groupForSource && Object.keys(source.groups).length > 1, onMrUpdate }) }),
+              showKind: !groupForSource && Object.keys(source.groups).length > 1,
+              onMrUpdate, onCopy: () => setNotice('已复制标题和链接') }) }),
         )
       }
 
@@ -934,6 +968,11 @@ window.__ModuleLoader__.load({
       .dsh-wb-mr-menu[data-direction=above] { inset-block-end: calc(100% + 4px); }
       .dsh-wb .dsh-wb-mr-menu button { justify-content: flex-start; border-color: transparent; background: transparent; }
       .dsh-wb .dsh-wb-mr-menu button:hover:not(:disabled) { background: var(--wb-hover); }
+      .dsh-wb-mr-close { position: relative; display: grid; }
+      .dsh-wb-mr-close > button[data-confirming=true] { visibility: hidden; }
+      .dsh-wb-mr-close-confirm { position: absolute; inset: 0; display: flex; gap: 2px; }
+      .dsh-wb-mr-close-confirm > button:first-child { flex: 1; }
+      .dsh-wb-mr-close-confirm > button { white-space: nowrap; }
       .dsh-wb button.dsh-wb-danger { color: var(--wb-error); }
       .dsh-wb-confirm { justify-self: start; display: grid; gap: 8px; padding: 9px; border: 1px solid var(--wb-line); border-radius: 8px; }
       .dsh-wb-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; align-items: start; }
