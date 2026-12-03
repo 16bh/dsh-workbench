@@ -118,6 +118,11 @@ function validItem(item, provider) {
     status: item.status, statusLabel: item.statusLabel, updatedAt: item.updatedAt, project: item.project,
     groups: item.groups.filter(group => Object.hasOwn(provider.groups, group)),
     checks: item.checks, review: item.review, headSha: item.headSha,
+    number: Number.isSafeInteger(item.number) && item.number > 0 ? item.number : undefined,
+    labels: Array.isArray(item.labels) ? item.labels.filter(label => typeof label === 'string' && label).slice(0, 2) : undefined,
+    category: typeof item.category === 'string' ? item.category : undefined,
+    answered: typeof item.answered === 'boolean' ? item.answered : undefined,
+    commentCount: Number.isSafeInteger(item.commentCount) && item.commentCount >= 0 ? item.commentCount : undefined,
   }
 }
 

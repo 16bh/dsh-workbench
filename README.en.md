@@ -1,12 +1,12 @@
 # Workbench · dsh-workbench
 
-A DeepSeek Harness plugin that gathers your TAPD stories and bugs, GitLab merge requests and GitHub pull requests into one panel in the left sidebar — one tab per platform, with search, filters and common MR actions.
+A DeepSeek Harness plugin that gathers your TAPD stories and bugs, GitLab merge requests and GitHub pull requests, issues and discussions into one panel in the left sidebar — one tab per platform, with search, filters and common MR actions.
 
 ![GitLab workbench in the Maid Atelier dark theme](assets/overview.png)
 
 ## What it does
 
-- **Platform tabs**: TAPD splits into stories and bugs; GitLab into "My MRs" and "Waiting for my review"; GitHub groups by repository with a flat-list toggle.
+- **Platform tabs**: TAPD splits into stories and bugs; GitLab into "My MRs" and "Waiting for my review"; GitHub splits into PRs, issues and discussions, grouped by repository with a flat-list toggle.
 - **Search and filters**: search by title, project or number, combined with type and status filters. GitHub and GitLab default to open items, drafts included.
 - **Actions**: for GitLab MRs, toggle draft/ready, close, or approve. With the Forge bundle enabled, open the diff in the current session and post inline review comments.
 - **Settings**: platform order, sub-tab order and connection values, stored in the DSH host credential store.
@@ -16,7 +16,7 @@ A DeepSeek Harness plugin that gathers your TAPD stories and bugs, GitLab merge 
 | --- | --- | --- |
 | TAPD | Stories I own, bugs assigned to me | TAPD MCP or the official API |
 | GitLab | MRs I created, MRs awaiting my review, plus draft/close/approve | local `glab` |
-| GitHub | PRs I created, with merge, check and review status | local `gh` |
+| GitHub | Unmerged PRs, issues and discussions I created | local `gh` |
 
 ![GitHub grouped by project](assets/github-grouped.png)
 

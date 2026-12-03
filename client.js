@@ -113,6 +113,7 @@ window.__ModuleLoader__.load({
       success: '通过', failure: '失败', failed: '失败', error: '异常', pending: '等待', running: '运行中',
       expected: '等待检查', canceled: '已取消', skipped: '已跳过', manual: '需手动运行',
       approved: '已批准', changes_requested: '要求修改', review_required: '待评审',
+      answered: '已解答', unanswered: '待解答', unmerged: '未合并（含已关闭）',
     }
     const errors = {
       'invalid-settings': '请检查连接参数格式。',
@@ -142,8 +143,13 @@ window.__ModuleLoader__.load({
     const statusKey = value => value === 'opened' ? 'open' : value
     const matchesStatus = (value, filter) => !filter || statusKey(value) === filter || (filter === 'open' && value === 'draft')
     const itemStatusKey = item => item.statusLabel || statusKey(item.status)
-    const matchesItemStatus = (item, filter) => filter === '!closed' ? item.status !== 'closed'
-      : item.statusLabel && filter ? item.statusLabel === filter : matchesStatus(item.status, filter)
+    function matchesItemStatus(item, filter) {
+      if (filter === '!closed') return item.status !== 'closed'
+      if (filter === 'unmerged') return ['open', 'draft', 'closed'].includes(item.status)
+      if (filter === 'answered') return item.answered === true
+      if (filter === 'unanswered') return item.answered === false && item.status === 'open'
+      return item.statusLabel && filter ? item.statusLabel === filter : matchesStatus(item.status, filter)
+    }
     const defaultStatusFor = (source, group) => source?.defaultStatusByGroup?.[group] ?? source?.defaultStatus
     const historyPrefix = id => id + ':history:'
     const historyKey = (id, status) => historyPrefix(id) + status
@@ -154,7 +160,12 @@ window.__ModuleLoader__.load({
     const icons = { tapd: IconListPenOutlineRegular, gitlab: IconBranchOutlineRegular, github: IconBranchOutlineRegular }
     const icon = (component, size = 16) => component && h(component, { size, 'aria-hidden': true })
     const githubLayoutKey = 'dsh-workbench.github.layout'
-    const githubPrNumber = item => /\/pull\/(\d+)\/?(?:[?#]|$)/.exec(item.url)?.[1]
+    const githubNumber = item => item.number ?? /\/(?:pull|issues|discussions)\/(\d+)\/?(?:[?#]|$)/.exec(item.url)?.[1]
+    const githubStatusOptions = {
+      authored: ['open', 'unmerged'],
+      issue: ['open', 'closed', ''],
+      discussion: ['open', 'unanswered', 'answered', 'closed', ''],
+    }
 
     function PlatformIcon({ id }) {
       return h('span', { className: 'dsh-wb-platform-icon', 'data-source': id, 'aria-hidden': true },
@@ -163,9 +174,9 @@ window.__ModuleLoader__.load({
 
     function Badge({ value, prefix, label }) {
       const tone = ['failure', 'failed', 'error', 'changes_requested'].includes(value) ? 'error'
-        : ['open', 'opened', 'success', 'approved'].includes(value) ? 'success'
+        : ['open', 'opened', 'success', 'approved', 'answered'].includes(value) ? 'success'
         : ['merged', 'running'].includes(value) ? 'accent'
-        : ['pending', 'review_required', 'expected'].includes(value) ? 'warning' : 'neutral'
+        : ['pending', 'review_required', 'expected', 'unanswered'].includes(value) ? 'warning' : 'neutral'
       return h('span', { className: 'dsh-wb-badge', 'data-tone': tone },
         prefix ? prefix + ' · ' + (label ?? display(value)) : (label ?? display(value)))
     }
@@ -361,7 +372,7 @@ window.__ModuleLoader__.load({
       const dateText = date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : ''
       const isDraft = item.status === 'draft'
       const canEdit = provider.canUpdateMr && matchesStatus(item.status, 'open')
-      const number = provider.id === 'github' ? githubPrNumber(item) : undefined
+      const number = provider.id === 'github' ? githubNumber(item) : undefined
       return h('li', { className: 'dsh-wb-row' },
         h('div', { className: 'dsh-wb-item-head' },
           h('a', { className: 'dsh-wb-title', href: item.url, target: '_blank', rel: 'noopener noreferrer' },
@@ -389,9 +400,14 @@ window.__ModuleLoader__.load({
             showKind && h('span', { className: 'dsh-wb-kind' }, provider.groups[item.groups[0]]),
             !grouped && item.project && h('span', null, item.project),
             number && h('span', null, '#' + number),
-            dateText && h('time', { dateTime: date.toISOString(), title: date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) }, dateText)),
+            dateText && h('time', { dateTime: date.toISOString(), title: date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) }, dateText),
+            item.labels?.map(label => h('span', { key: label }, label)),
+            item.category && h('span', null, item.category),
+            item.commentCount !== undefined && h('span', null,
+              item.commentCount + (item.groups.includes('discussion') ? ' 条回复' : ' 条评论'))),
           h('div', { className: 'dsh-wb-tags' },
             (item.status || item.statusLabel) && h(Badge, { value: item.status, label: item.statusLabel }),
+            typeof item.answered === 'boolean' && h(Badge, { value: item.answered ? 'answered' : 'unanswered' }),
             item.checks && h(Badge, { value: item.checks, prefix: '检查' }),
             item.review && h(Badge, { value: item.review, prefix: '评审' }),
             pending && !confirmClose && h('span', { role: 'status' }, '处理中…'))),
@@ -496,6 +512,7 @@ window.__ModuleLoader__.load({
         setView(active.id)
         setGroup(id)
         setStatus(null)
+        if (active.id === 'github') setSearch('')
       }
 
       function selectStatus(value) {
@@ -576,9 +593,10 @@ window.__ModuleLoader__.load({
         ...(data[active?.id]?.items ?? []).filter(item => !activeGroup || item.groups.includes(activeGroup)).map(itemStatusKey),
       ].filter(Boolean))]
       if (selectedStatus && !statuses.includes(selectedStatus)) statuses.push(selectedStatus)
+      const githubStatuses = active?.id === 'github' && githubStatusOptions[activeGroup]
       const options = (label, values, value, setValue) => h('select', {
         className: 'dsh-wb-field', 'aria-label': label, value, onChange: event => setValue(event.target.value),
-      }, h('option', { value: '' }, label), values.map(([key, title]) => h('option', { key, value: key }, title)))
+      }, values.map(([key, title]) => h('option', { key, value: key }, title)))
 
       async function retrySource(source, history) {
         setRetrying(source.id)
@@ -592,13 +610,15 @@ window.__ModuleLoader__.load({
       function renderSource(source) {
         const result = data[source.id === historyId ? activeHistoryKey : source.id]
         const groupForSource = activeGroup
+        const groupError = result?.groupErrors?.[groupForSource]
+        const sourceError = result?.error ?? (groupError && (errors[groupError] ?? errors.upstream))
         const isGitHub = source.id === 'github'
         const grouped = isGitHub && githubLayout === 'grouped'
         const items = (result?.items ?? []).filter(item => {
           if (groupForSource && !item.groups.includes(groupForSource)) return false
           if (!matchesItemStatus(item, manualStatus ?? defaultStatusFor(source, groupForSource ?? item.groups[0]))) return false
           if (!searchTerms.length) return true
-          const number = isGitHub && githubPrNumber(item)
+          const number = isGitHub && githubNumber(item)
           const searchable = [item.title, item.project, item.id, number && '#' + number].filter(Boolean)
             .join(' ').normalize('NFKC').toLowerCase()
           return searchTerms.every(term => searchable.includes(term))
@@ -609,27 +629,27 @@ window.__ModuleLoader__.load({
         return h('section', { key: source.id, className: 'dsh-wb-source' },
           h('div', { className: 'dsh-wb-source-head' },
             h('h3', null, h(PlatformIcon, { id: source.id }), heading),
-            !needsSetup && result && !result.error && h('span', { className: 'dsh-wb-count' }, items.length + ' 条')),
+            !needsSetup && result && !sourceError && h('span', { className: 'dsh-wb-count' }, items.length + ' 条')),
           needsSetup && h('div', { className: 'dsh-wb-empty' },
             h('p', { role: source.unavailable ? 'alert' : undefined }, source.unavailable ? '无法读取本机连接配置'
               : source.configured ? '连接已停用' : '尚未配置连接'),
             !source.unavailable && h('button', { type: 'button',
               onClick: () => setSettingsId(source.id) }, source.configured ? '管理连接' : '配置 ' + source.label)),
           !needsSetup && !result && h('p', { className: 'dsh-wb-empty', role: 'status' }, '读取中…'),
-          !needsSetup && result?.error && h('div', { className: 'dsh-wb-empty' },
-            h('p', { role: 'alert' }, result.error),
+          !needsSetup && sourceError && h('div', { className: 'dsh-wb-empty' },
+            h('p', { role: 'alert' }, sourceError),
             h('button', { type: 'button', disabled: retryPending,
               onClick: () => retrySource(source, source.id === historyId ? historyStatus : undefined) },
               retrying === source.id ? '重试中…' : '重试')),
           !needsSetup && result?.rateLimited && h('p', { className: 'dsh-wb-message', role: 'status' },
             result.cached ? 'GitLab 暂时限制请求，正在显示上次读取的结果。' : 'GitLab 暂时限制请求，本次仅显示已读取的条目。'),
-          !needsSetup && result?.limited && h('p', { className: 'dsh-wb-message', role: 'status' },
+          !needsSetup && (result?.limited || result?.limitedGroups?.includes(groupForSource)) && h('p', { className: 'dsh-wb-message', role: 'status' },
             '匹配条目较多，当前显示最近更新的结果。'),
           !needsSetup && result?.incomplete?.some(key => !groupForSource || key === groupForSource) &&
             h('p', { className: 'dsh-wb-message', role: 'status' },
               '部分查询失败：' + result.incomplete.filter(key => !groupForSource || key === groupForSource)
                 .map(key => source.groups[key]).join('、')),
-          !needsSetup && result && !result.error && items.length === 0 &&
+          !needsSetup && result && !sourceError && items.length === 0 &&
             h('p', { className: 'dsh-wb-empty' }, hasFilters ? '没有匹配的条目'
               : groupForSource === 'review' ? '暂无待评审的 MR' : '暂无条目'),
           !needsSetup && items.length > 0 && h(ItemList, { items, grouped, renderRow: (item, inGroup) =>
@@ -676,17 +696,19 @@ window.__ModuleLoader__.load({
               groupTabs ? h('nav', { className: 'dsh-wb-subtabs', 'aria-label': '条目分类' },
                 groupTabs.map(id => h('button', { key: id, type: 'button', 'aria-pressed': id === activeGroup,
                   onClick: () => selectGroup(id) }, active.groups[id])))
-                : hasTypes && options('全部类型', Object.entries(active.groups), explicitGroup || '', selectGroup),
-              active?.id === 'github' && h('div', { className: 'dsh-wb-subtabs', role: 'group', 'aria-label': 'GitHub 列表样式' },
-                [['flat', '单列表'], ['grouped', '按项目']].map(([value, label]) => h('button', { key: value, type: 'button',
-                  'aria-pressed': githubLayout === value, onClick: () => changeGitHubLayout(value) }, label))),
-              h('div', { className: 'dsh-wb-filter-controls' },
+                : hasTypes && options('全部类型', [['', '全部类型'], ...Object.entries(active.groups)], explicitGroup || '', selectGroup),
+              h('div', { className: 'dsh-wb-filter-controls', 'data-source': active?.id },
+                active?.id === 'github' && h('div', { className: 'dsh-wb-subtabs', role: 'group', 'aria-label': 'GitHub 列表样式' },
+                  [['grouped', '按项目'], ['flat', '单列表']].map(([value, label]) => h('button', { key: value, type: 'button',
+                    'aria-pressed': githubLayout === value, onClick: () => changeGitHubLayout(value) }, label))),
                 h('div', { className: 'dsh-wb-search' }, icon(IconSearchOutlineRegular), h('input', {
                   className: 'dsh-wb-field', type: 'search', value: search, 'aria-label': '搜索条目',
                   placeholder: '搜索标题、项目或编号', onChange: event => updateSearch(event.target.value),
                   onKeyDown: event => { if (event.key === 'Escape' && search) { event.stopPropagation(); updateSearch('') } },
                 })),
-                statuses.length > 0 && options('全部状态', statuses.map(code => [code, display(code)]), selectedStatus, selectStatus),
+                githubStatuses
+                  ? options('状态', githubStatuses.map(code => [code, code ? display(code) : '全部状态']), selectedStatus, selectStatus)
+                  : statuses.length > 0 && options('全部状态', [['', '全部状态'], ...statuses.map(code => [code, display(code)])], selectedStatus, selectStatus),
                 hasFilters && h('button', { type: 'button', className: 'dsh-wb-quiet',
                   onClick: () => { updateSearch(''); setStatus(null) } }, '重置'))),
           notice && !inSettings && h('p', { className: 'dsh-wb-notice', role: 'status' }, notice))),
@@ -833,6 +855,8 @@ window.__ModuleLoader__.load({
         grid-auto-columns: max-content;
         margin-inline-start: auto;
       }
+      .dsh-wb-filter-controls[data-source=github] { display: flex; justify-content: flex-end; }
+      .dsh-wb-filter-controls[data-source=github] .dsh-wb-search { flex: 1 1 160px; max-inline-size: 230px; }
       .dsh-wb-search { position: relative; min-inline-size: 0; }
       .dsh-wb-search > svg { position: absolute; inset-inline-start: 10px; inset-block-start: 9px; color: var(--wb-muted); pointer-events: none; }
       .dsh-wb-search > input.dsh-wb-field { padding-inline-start: 32px; }
@@ -929,6 +953,8 @@ window.__ModuleLoader__.load({
         .dsh-wb-toolbar { padding-block: 15px 9px; }
         .dsh-wb h2 { font-size: 22px; }
         .dsh-wb-filter-controls { grid-template-columns: minmax(100px, 1fr); flex: 1 1 100%; }
+        .dsh-wb-filter-controls[data-source=github] { justify-content: flex-start; }
+        .dsh-wb-filter-controls[data-source=github] .dsh-wb-search { max-inline-size: none; }
         .dsh-wb-platforms { gap: 12px; }
         .dsh-wb-content { gap: 12px; padding-block-start: 12px; }
       }

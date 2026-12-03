@@ -1,12 +1,12 @@
 # 工作台 · dsh-workbench
 
-一个 DeepSeek Harness 插件：把 TAPD 的需求与缺陷、GitLab 的 MR、GitHub 的 PR 收进左侧栏的同一个面板，按平台分标签，支持搜索、筛选和常用 MR 操作。
+一个 DeepSeek Harness 插件：把 TAPD 的需求与缺陷、GitLab 的 MR、GitHub 的 PR、Issue 和 Discussion 收进左侧栏的同一个面板，按平台分标签，支持搜索、筛选和常用 MR 操作。
 
 ![GitLab 工作台使用 Maid Atelier 深色主题](assets/overview.png)
 
 ## 功能
 
-- **平台标签**：TAPD 分「我的需求」「我的缺陷」；GitLab 分「我建的MR」「待审查的MR」；GitHub 默认按仓库分组，可切换为单列表。
+- **平台标签**：TAPD 分「我的需求」「我的缺陷」；GitLab 分「我建的MR」「待审查的MR」；GitHub 分 PR、Issue 和 Discussion，默认按仓库分组，可切换为单列表。
 - **搜索与筛选**：按标题、项目或编号搜索，配合类型与状态筛选；GitHub 和 GitLab 默认只看开放状态，包含草稿。
 - **操作**：GitLab MR 可切换草稿 / 就绪、关闭、批准；启用 Forge bundle 后，点 MR 右上角的图标可在当前会话打开 diff 并发布行内评论。
 - **设置**：平台排序、子标签排序和连接参数，保存在 DSH 宿主的凭据存储里。
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | TAPD | 我负责的需求、当前分配给我的缺陷 | TAPD MCP 或官方 API |
 | GitLab | 我创建的 MR、待我审查的 MR，以及草稿、关闭、批准操作 | 本机 `glab` |
-| GitHub | 我创建的 PR，含合并、检查与评审状态 | 本机 `gh` |
+| GitHub | 我创建的未合并 PR、Issue 和 Discussion | 本机 `gh` |
 
 ![GitHub 按项目分组](assets/github-grouped.png)
 
