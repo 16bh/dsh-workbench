@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { delimiter } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -281,6 +282,25 @@ export function apply(ctx) {
     }, 'workbench: TAPD connector')
   })
   attachGitLabForge(ctx, runCli)
+  // Public brand artwork shipped with the plugin. Each route serves one fixed file.
+  // Sources: github.githubassets.com/favicons/favicon.svg, GitLab app/assets/images/logo.svg,
+  // and www.tapd.cn/img/new_home/tapd-logo.svg.
+  for (const brand of ['github', 'gitlab', 'tapd']) {
+    const file = `brand-${brand}.png`
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      path: `/dsh-workbench/assets/${file}`,
+      async handler(req, res) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+          return
+        }
+        const bytes = await readFile(new URL(`./assets/${file}`, import.meta.url))
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' })
+        res.end(req.method === 'HEAD' ? undefined : bytes)
+      },
+    }), `workbench: ${brand} artwork`)
+  }
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: route,

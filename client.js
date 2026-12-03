@@ -638,7 +638,12 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const brand = !inSettings && ['github', 'gitlab', 'tapd'].includes(active?.id) ? active.id : null
       return h('section', { className: 'dsh-wb' },
+        brand && h('div', {
+          className: 'dsh-wb-watermark', 'data-source': brand, 'aria-hidden': true,
+          style: { '--wb-mark-image': 'url("' + new URL('dsh-workbench/assets/brand-' + brand + '.png', document.baseURI).href + '")' },
+        }),
         h('header', { className: 'dsh-wb-header' }, h('div', { className: 'dsh-wb-frame' },
           h('div', { className: 'dsh-wb-toolbar' },
             h('h2', null, inSettings ? '工作台设置' : '工作台'),
@@ -722,11 +727,30 @@ window.__ModuleLoader__.load({
         min-inline-size: 0;
         overflow: hidden;
         container-type: inline-size;
+        position: relative;
+        isolation: isolate;
         color: var(--wb-text);
         background: var(--wb-canvas);
         font-size: 13px;
         line-height: 1.45;
       }
+      .dsh-wb-watermark {
+        position: absolute;
+        z-index: -1;
+        inset-inline-end: clamp(16px, 5cqi, 72px);
+        inset-block-end: clamp(16px, 3.5cqi, 48px);
+        inline-size: min(56%, 500px);
+        block-size: min(60%, 460px);
+        opacity: .20;
+        pointer-events: none;
+        background: var(--wb-mark-image) right bottom / contain no-repeat;
+      }
+      .dsh-wb-watermark[data-source=github] {
+        opacity: .13;
+        background: var(--wb-text);
+        mask: var(--wb-mark-image) right bottom / contain no-repeat;
+      }
+      .dsh-wb-watermark[data-source=tapd] { inline-size: min(68%, 620px); }
       .dsh-wb *, .dsh-wb *::before, .dsh-wb *::after { box-sizing: border-box; }
       .dsh-wb [hidden] { display: none; }
       .dsh-wb h2, .dsh-wb h3, .dsh-wb p { margin: 0; }
@@ -823,6 +847,9 @@ window.__ModuleLoader__.load({
         border: 1px solid var(--wb-line);
         border-radius: 13px;
         background: var(--wb-surface);
+      }
+      .dsh-wb-watermark ~ .dsh-wb-scroll .dsh-wb-source {
+        background: linear-gradient(to left, color-mix(in srgb, var(--wb-surface) 65%, transparent), var(--wb-surface) 65%);
       }
       .dsh-wb-source-head h3 { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
       .dsh-wb-platform-icon { display: grid; place-items: center; inline-size: 29px; block-size: 29px; flex: none; border-radius: 8px;
