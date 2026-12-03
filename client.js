@@ -517,7 +517,7 @@ window.__ModuleLoader__.load({
 
       function selectStatus(value) {
         setView(active.id)
-        setStatus(value)
+        setStatus(active.id === 'github' && value === defaultStatus ? null : value)
       }
 
       function changeGitHubLayout(value) {
