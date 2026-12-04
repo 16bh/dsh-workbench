@@ -14,7 +14,8 @@ export const route = '/dsh-workbench/api'
 const errors = new Set(['invalid-settings', 'missing-cli', 'mcp-unavailable', 'mcp-response', 'mcp-credential', 'mcp-connecting', 'not-configured', 'unauthorized',
   'forbidden', 'rate-limited', 'upstream', 'timeout', 'not-found', 'busy', 'mr-changed', 'mr-update-failed', 'mr-approve-failed',
   'mr-approve-forbidden',
-  'tapd-auth', 'tapd-permission', 'tapd-parameters', 'tapd-api'])
+  'tapd-auth', 'tapd-permission', 'tapd-parameters', 'tapd-api', 'tapd-workflow',
+  'tapd-write-token', 'tapd-changed', 'tapd-write-unconfirmed', 'tapd-edit-parameters'])
 const fail = code => Object.assign(new Error(code), { code })
 const errorCode = error => errors.has(error?.code) ? error.code : 'upstream'
 
@@ -116,7 +117,11 @@ function validItem(item, provider) {
   return {
     id: item.id, title: item.title, url,
     status: item.status, statusLabel: item.statusLabel, updatedAt: item.updatedAt, project: item.project,
+    terminal: item.terminal === true || undefined,
     groups: item.groups.filter(group => Object.hasOwn(provider.groups, group)),
+    tapdRoles: item.tapdRoles,
+    iterationId: typeof item.iterationId === 'string' ? item.iterationId : undefined,
+    iterationName: typeof item.iterationName === 'string' ? item.iterationName : undefined,
     checks: item.checks, review: item.review, headSha: item.headSha,
     number: Number.isSafeInteger(item.number) && item.number > 0 ? item.number : undefined,
     labels: Array.isArray(item.labels) ? item.labels.filter(label => typeof label === 'string' && label).slice(0, 2) : undefined,
@@ -132,6 +137,7 @@ export function createWorkbench(credentials, cli = runCli) {
   const defaultOrder = ['tapd', 'gitlab', 'github']
   const orderKey = 'DSH_WORKBENCH_UI_ORDER_V1'
   const groupOrderKey = id => orderKey + '_' + id.toUpperCase()
+  const statusKey = (id, group) => 'DSH_WORKBENCH_UI_STATUSES_' + id.toUpperCase() + '_' + group.toUpperCase()
   const key = id => 'DSH_WORKBENCH_' + id.toUpperCase().replaceAll('-', '_')
   const load = async id => {
     const stored = await credentials.resolve(key(id))
@@ -144,6 +150,30 @@ export function createWorkbench(credentials, cli = runCli) {
     }
   }
 
+  function statusGroups(provider) {
+    return ['gitlab', 'tapd'].includes(provider.id) ? provider.groupTabs : undefined
+  }
+
+  function validStatuses(value) {
+    return Array.isArray(value) && value.length <= 250 &&
+      value.every(status => typeof status === 'string' && status.length > 0 && status.length <= 100)
+  }
+
+  async function getVisibleStatuses(provider) {
+    const groups = statusGroups(provider)
+    if (!groups) return undefined
+    const entries = await Promise.all(groups.map(async group => {
+      try {
+        const value = JSON.parse((await credentials.resolve(statusKey(provider.id, group)))?.value ?? 'null')
+        if (validStatuses(value)) return [group, value]
+      } catch {
+        // Missing or invalid settings use the connector defaults.
+      }
+      return null
+    }))
+    return Object.fromEntries(entries.filter(Boolean))
+  }
+
   async function describe(provider) {
     const saved = await load(provider.id)
     return {
@@ -152,6 +182,9 @@ export function createWorkbench(credentials, cli = runCli) {
       groupTabs: provider.groupTabs && await groupOrder(provider),
       canUpdateMr: Boolean(provider.updateMr), canApproveMr: provider.canApproveMr,
       defaultStatusByGroup: provider.defaultStatusByGroup, overviewGroup: provider.overviewGroup,
+      displayStatusGroups: statusGroups(provider),
+      statusOptionsByGroup: provider.statusOptionsByGroup,
+      visibleStatuses: await getVisibleStatuses(provider),
       historyOnDemand: provider.historyOnDemand,
       settingsHint: provider.settingsHint?.(saved?.values),
       values: Object.fromEntries(provider.fields.map(field => [
@@ -238,9 +271,28 @@ export function createWorkbench(credentials, cli = runCli) {
     return { groupTabs: order }
   }
 
+  async function saveVisibleStatuses(id, group, statuses) {
+    const provider = providers.get(id)
+    if (!provider || !statusGroups(provider)?.includes(group) || (statuses !== null && !validStatuses(statuses))) {
+      throw fail('invalid-settings')
+    }
+    const value = statuses === null ? null : [...new Set(statuses)]
+    const key = statusKey(id, group)
+    if (value === null) await credentials.unset(key)
+    else await credentials.set(key, JSON.stringify(value))
+    return { statuses: value }
+  }
+
   async function run(id, action, input, signal) {
     const provider = providers.get(id)
     if (!provider) throw fail('not-found')
+    if (action === 'detail' || action === 'comments' || action === 'tapd-edit-options') {
+      const read = action === 'tapd-edit-options' ? 'editOptions' : action
+      if (!provider[read]) throw fail('not-found')
+      const saved = await load(id)
+      if (!saved?.enabled) throw fail('not-configured')
+      return provider[read](input, { ...saved, signal })
+    }
     // Serialize saves and refreshes for this connector. Other connectors remain independent.
     if (pending.has(id)) throw fail('busy')
     pending.add(id)
@@ -255,6 +307,8 @@ export function createWorkbench(credentials, cli = runCli) {
       if (!saved?.enabled) throw fail('not-configured')
       const options = { ...saved, ...runtime }
       if (action === 'update-mr' && provider.updateMr) return await provider.updateMr(input, options)
+      if (action === 'tapd-transition' && provider.transition) return await provider.transition(input, options)
+      if (action === 'tapd-edit-details' && provider.editDetails) return await provider.editDetails(input, options)
       if (action === 'items') {
         const history = provider.historyOnDemand && ['all', 'merged', 'closed', 'locked'].includes(input.history)
           ? input.history : undefined
@@ -267,7 +321,7 @@ export function createWorkbench(credentials, cli = runCli) {
     }
   }
 
-  return { register, list, run, saveOrder, saveGroupOrder }
+  return { register, list, run, saveOrder, saveGroupOrder, saveVisibleStatuses }
 }
 
 export function apply(ctx) {
@@ -336,6 +390,10 @@ export function apply(ctx) {
         }
         if (input?.action === 'save-group-order') {
           send(res, 200, await workbench.saveGroupOrder(input.id, input.order))
+          return
+        }
+        if (input?.action === 'save-visible-statuses') {
+          send(res, 200, await workbench.saveVisibleStatuses(input.id, input.group, input.statuses))
           return
         }
         const timeout = AbortSignal.timeout(25_000)

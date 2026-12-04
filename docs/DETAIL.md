@@ -20,9 +20,9 @@ dsh plugin add github:16bh/dsh-workbench
 - GitLab 使用 glab auth login --hostname gitlab.example.com 登录。在工作台填写同一主机。
 - TAPD 连接器会复用已配置的 TAPD MCP。缺少服务时，它会自动注册公开的只读 TAPD MCP，并从 DSH 凭据读取 TAPD_ACCESS_TOKEN。MCP 无法查询时，可以直接使用 TAPD 官方 API。
 
-平台默认按 TAPD、GitLab、GitHub 排列，可在「设置 → 平台排序」调整。同一页面可分别调整 TAPD、GitLab 和 GitHub 的子标签顺序。打开平台时，默认选中排在第一位的子标签。
+平台默认按 TAPD、GitLab、GitHub 排列。可直接拖拽平台标签或各平台的子标签，松手后自动保存顺序。「设置 → 平台排序」也支持调整顺序。打开平台时，默认选中排在第一位的子标签。
 
-GitHub 和 GitLab 默认筛选开放状态，包含草稿。GitLab 的「我建的MR」只显示当前账号创建的 MR，「待审查的MR」只展示分配给当前账号或请当前账号评审、且尚未获本人批准的其他人创建的开放 MR。三点菜单支持切换草稿状态或关闭 MR，也可在待评审列表批准 MR。启用 Forge bundle 后，点击 MR 右上角的「在 Forge 审查」图标，可在当前 DSH 会话打开 diff 并发布 GitLab 行内评论。
+GitHub 和 GitLab 默认筛选开放状态，包含草稿。GitLab 的「我建的MR」只显示当前账号创建的 MR，「待审查的MR」只展示分配给当前账号或请当前账号评审、且尚未获本人批准的其他人创建的开放 MR。三点菜单支持切换草稿状态或关闭 MR，也可在待评审列表批准 MR。启用 Forge bundle 后，单击 MR 标题可在当前 DSH 会话全屏打开 diff，默认隐藏测试文件，并可发布 GitLab 行内评论。
 
 GitHub 的 PR、Issue 和 Discussion 按开放和关闭状态分别读取最多 120 条近期结果。GitLab 默认只查询开放 MR，查看历史状态时按所选状态查询历史。列表缓存 90 秒，遇到限流时可继续显示近期缓存。GitLab 每次列表查询最多读取 300 条，TAPD 每工作区每类最多读取 90 条。达到查询上限时面板会提示。
 

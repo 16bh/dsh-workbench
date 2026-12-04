@@ -19,12 +19,13 @@ async function api({ values, cli }, endpoint, method = 'GET', fields = []) {
   return cli('glab', ['api', '--hostname', values.host, '--method', method, endpoint, ...fields])
 }
 
-async function query(options, filter, identity, state) {
+async function query(options, filter, identity, state, filters) {
   const items = []
   for (let page = 1; page <= 3; page++) {
     const params = new URLSearchParams({
       scope: 'all', order_by: 'updated_at', sort: 'desc',
       per_page: String(pageSize), page: String(page), [filter]: String(identity),
+      ...filters,
     })
     if (state) params.set('state', state)
     const rows = await api(options, 'merge_requests?' + params)
@@ -36,9 +37,10 @@ async function query(options, filter, identity, state) {
 }
 
 async function reviewQueue(options, identity) {
+  const withoutLikes = { 'not[my_reaction_emoji]': 'thumbsup' }
   const results = await Promise.allSettled([
-    query(options, 'reviewer_id', identity, 'opened'),
-    query(options, 'assignee_id', identity, 'opened'),
+    query(options, 'reviewer_id', identity, 'opened', withoutLikes),
+    query(options, 'assignee_id', identity, 'opened', withoutLikes),
   ])
   const succeeded = results.filter(result => result.status === 'fulfilled')
   const throttle = results.find(result => result.status === 'rejected' && result.reason.code === 'rate-limited')

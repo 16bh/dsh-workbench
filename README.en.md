@@ -8,7 +8,7 @@ A DeepSeek Harness plugin that gathers your TAPD stories and bugs, GitLab merge 
 
 - **Platform tabs**: TAPD splits into stories and bugs; GitLab into "My MRs" and "Waiting for my review"; GitHub splits into PRs, issues and discussions, grouped by repository with a flat-list toggle.
 - **Search and filters**: search by title, project or number, combined with type and status filters. GitHub and GitLab default to open items, drafts included.
-- **Actions**: for GitLab MRs, toggle draft/ready, close, or approve. With the Forge bundle enabled, open the diff in the current session and post inline review comments.
+- **Actions**: for GitLab MRs, toggle draft/ready, close, or approve. With the Forge bundle enabled, click an MR title to open its diff in the current session in full-screen mode with test files hidden by default. You can post inline review comments there.
 - **Settings**: platform order, sub-tab order and connection values, stored in the DSH host credential store.
 - **Theme** follows the active DSH light or dark palette and uses dark colors if the host provides no palette.
 
@@ -44,7 +44,7 @@ Open "Workbench → Settings" and fill in each platform, then hit "Test and save
 - **GitLab**: log in with `glab auth login --hostname gitlab.example.com`, then enter the same host.
 - **TAPD**: reuses a configured TAPD MCP server (reading `TAPD_ACCESS_TOKEN` from DSH credentials). If no server exists it registers the public read-only TAPD MCP, and falls back to the official TAPD API when MCP queries fail. Workspace IDs and your TAPD nickname are required.
 
-Platform and sub-tab ordering live on the same page; opening a platform selects its first sub-tab.
+Drag platform tabs or sub-tabs on the workbench to reorder them and save on drop. The settings page also supports reordering. Opening a platform selects its first sub-tab.
 
 ![Settings](assets/settings.png)
 

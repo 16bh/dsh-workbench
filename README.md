@@ -8,7 +8,7 @@
 
 - **平台标签**：TAPD 分「我的需求」「我的缺陷」；GitLab 分「我建的MR」「待审查的MR」；GitHub 分 PR、Issue 和 Discussion，默认按仓库分组，可切换为单列表。
 - **搜索与筛选**：按标题、项目或编号搜索，配合类型与状态筛选；GitHub 和 GitLab 默认只看开放状态，包含草稿。
-- **操作**：GitLab MR 可切换草稿 / 就绪、关闭、批准；启用 Forge bundle 后，点 MR 右上角的图标可在当前会话打开 diff 并发布行内评论。
+- **操作**：GitLab MR 可切换草稿 / 就绪、关闭、批准；启用 Forge bundle 后，单击 MR 标题可在当前会话全屏打开 diff，默认隐藏测试文件，并可发布行内评论。
 - **设置**：平台排序、子标签排序和连接参数，保存在 DSH 宿主的凭据存储里。
 - **主题**：跟随 DSH 当前的浅色或深色主题。宿主未提供配色时使用深色。
 
@@ -44,7 +44,7 @@ dsh plugin add github:16bh/dsh-workbench
 - **GitLab**：先用 `glab auth login --hostname gitlab.example.com` 登录，设置里填同一主机。
 - **TAPD**：复用已配置的 TAPD MCP（`TAPD_ACCESS_TOKEN` 从 DSH 凭据读取）；缺少服务时自动注册只读的公开 TAPD MCP，MCP 查询失败时回退到 TAPD 官方 API。工作区 ID 与 TAPD 昵称必填。
 
-平台排序和子标签排序也在设置页；打开平台时默认选中排在第一位的子标签。
+拖拽工作台上的平台标签或子标签即可调整顺序，松手后自动保存。设置页也支持调整顺序。打开平台时默认选中排在第一位的子标签。
 
 ![设置](assets/settings.png)
 
