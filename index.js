@@ -363,9 +363,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: route,
-    async handler(req, res) {
-      const admission = ctx.connection.admit(req)
-      if (admission.peer?.principal.kind !== 'owner') {
+    async handler(req, res, peer) {
+      if (peer?.principal.kind !== 'owner') {
         send(res, 403, { error: 'forbidden' })
         return
       }
