@@ -26,6 +26,15 @@ const bugStatusAliases = new Map([
 ])
 
 const issue = code => Object.assign(new Error(code), { code })
+// DSH 0.3 dropped ToolsService.executable(); a tool is available when the scope's root resolves it.
+const toolAvailable = (tools, name) => {
+  try {
+    if (typeof tools.get === 'function') return tools.get(name) !== undefined
+    return Boolean(tools.executable?.(name))
+  } catch {
+    return false
+  }
+}
 const workspaceIds = value => [...new Set(value.split(/[,，\s]+/).filter(Boolean))]
 const iterationId = value => /^[1-9]\d{0,23}$/.test(String(value ?? '')) ? String(value) : ''
 const peopleNames = value => [...new Set(String(value ?? '').split(/[;；,，|]/).map(name => name.trim()).filter(Boolean))]
@@ -51,7 +60,7 @@ export function resolveServer(manager, tools) {
   if (!manager) return { name: 'tapd' }
   const existing = manager.list().filter(entry => entry.configured && validServer.test(entry.name))
   const compatible = existing.find(entry => Object.values(groups).every(group =>
-    tools.executable('mcp__' + entry.name + '__' + group.tool),
+    toolAvailable(tools, 'mcp__' + entry.name + '__' + group.tool),
   ))
   if (compatible) return { name: compatible.name }
   if (existing.some(entry => entry.name === 'tapd')) return { name: 'tapd' }
@@ -112,7 +121,7 @@ function pageArguments(kind, workspace, page, limit, values, role) {
 
 async function mcpData(tools, server, name, args, signal) {
   const tool = 'mcp__' + server + '__' + name
-  if (!tools.executable(tool)) throw issue('mcp-unavailable')
+  if (!toolAvailable(tools, tool)) throw issue('mcp-unavailable')
   const attempt = AbortSignal.any([signal, AbortSignal.timeout(6500)])
   let results
   try {
@@ -465,7 +474,7 @@ export function createProvider(tools, manager, defaultServer = 'tapd', credentia
   }
 
   const statusOf = server => {
-    if (Object.values(groups).every(group => tools.executable('mcp__' + server + '__' + group.tool))) return 'ready'
+    if (Object.values(groups).every(group => toolAvailable(tools, 'mcp__' + server + '__' + group.tool))) return 'ready'
     const status = manager?.list().find(entry => entry.name === server)?.status?.state
     if (status === 'waiting-credentials') return 'mcp-credential'
     if (status === 'connecting') return 'mcp-connecting'
@@ -710,4 +719,3 @@ export function createProvider(tools, manager, defaultServer = 'tapd', credentia
     },
   }
 }
-
