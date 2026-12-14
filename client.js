@@ -817,6 +817,24 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function unarchiveSession() {
+        dismissMenu()
+        setPending(true)
+        setError('')
+        try {
+          await withTapdSessionLock(tapdSessionKey(item), key => {
+            if (parseTapdBinding(localStorage.getItem(key))?.sessionId !== boundSessionId) {
+              throw new Error('绑定已变更，请重试。')
+            }
+            return tapdSessionScope.uiWorkspace.unarchiveSession(boundSessionId)
+          })
+        } catch (failure) {
+          setError(failure.message || '无法取消会话归档，请重试。')
+        } finally {
+          setPending(false)
+        }
+      }
+
       async function openTapd() {
         dismissMenu()
         setPending(true)
@@ -941,6 +959,8 @@ window.__ModuleLoader__.load({
             pending && !confirmClose && h('span', { role: 'status' }, '处理中…'))),
         canCopy && tapdSessionScope && h('div', { className: 'dsh-wb-session-row' },
           sessionLabel && h('span', { className: 'dsh-wb-meta dsh-wb-session-caption', title: sessionLabel }, sessionLabel),
+          archived && h('button', { className: 'dsh-wb-quiet dsh-wb-session-trigger', type: 'button',
+            disabled: pending, onClick: unarchiveSession }, '取消归档'),
           h('button', { className: 'dsh-wb-quiet dsh-wb-session-trigger', type: 'button',
             disabled: pending, onClick: openTapd }, sessionAction)),
         hasActiveSession && binding?.firstPromptFailed && h('p', { className: 'dsh-wb-meta dsh-wb-session-warning' }, '首条消息发送失败'),
