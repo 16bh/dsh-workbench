@@ -162,6 +162,10 @@ export function createForgeProvider(configuredHost, runCli) {
     return request(ref.repository.host, mrEndpoint(ref), signal)
   }
 
+  async function readApprovals(ref, signal) {
+    return request(ref.repository.host, mrEndpoint(ref) + '/approvals', signal)
+  }
+
   async function readVersion(ref, headSha, signal) {
     const host = ref.repository.host
     const endpoint = mrEndpoint(ref)
@@ -246,10 +250,17 @@ export function createForgeProvider(configuredHost, runCli) {
     },
     async readReview(ref, headSha, signal) {
       try {
-        const discussions = await request(ref.repository.host, mrEndpoint(ref) + '/discussions?per_page=100', signal)
+        const [discussions, approvals] = await Promise.all([
+          request(ref.repository.host, mrEndpoint(ref) + '/discussions?per_page=100', signal),
+          readApprovals(ref, signal).catch(() => { signal.throwIfAborted() }),
+        ])
         const mr = await readMr(ref, signal)
         if ((mr.sha ?? mr.diff_refs?.head_sha) !== headSha) return stale
-        return { headSha, viewer: null, pendingReview: null, viewerCanReview: false, reviewEvents: [], truncated: discussions.length === 100,
+        const reviewEvents = ['comment', 'request-changes']
+        if (mr.state === 'opened' && (approvals?.user_can_approve === true || approvals?.user_has_approved === true)) {
+          reviewEvents.push('approve')
+        }
+        return { headSha, viewer: null, pendingReview: null, viewerCanReview: false, reviewEvents, truncated: discussions.length === 100,
           threads: discussions.map(discussion => reviewThread(discussion, mr.web_url, headSha)).filter(Boolean) }
       } catch (error) {
         signal.throwIfAborted()
@@ -265,7 +276,15 @@ export function createForgeProvider(configuredHost, runCli) {
       const endpoint = mrEndpoint(ref)
       const url = changeRequestUrl(ref)
       let version
+      let needsApproval = false
       try {
+        if (approve) {
+          const approvals = await readApprovals(ref, signal)
+          needsApproval = approvals.user_has_approved !== true
+          if (approvals.state !== 'opened' || (needsApproval && approvals.user_can_approve !== true)) {
+            return { ok: false, code: 'failed', message: '当前账号无法批准此 MR，请刷新后重试。' }
+          }
+        }
         if (comments.length) version = await readVersion(ref, review.headSha, signal)
         else {
           const mr = await readMr(ref, signal)
@@ -292,7 +311,7 @@ export function createForgeProvider(configuredHost, runCli) {
       let written = 0
       let receipt = url
       try {
-        const viewer = approve ? await request(host, 'user', signal) : null
+        const viewer = needsApproval ? await request(host, 'user', signal) : null
         for (const input of messages) {
           if (written) {
             const mr = await readMr(ref, signal)
@@ -305,7 +324,7 @@ export function createForgeProvider(configuredHost, runCli) {
           written++
           receipt = url + '#note_' + note.id
         }
-        if (approve) {
+        if (needsApproval) {
           const approval = await request(host, endpoint + '/approve', signal, { input: { sha: review.headSha } })
           if (viewer?.id == null || !Array.isArray(approval?.approved_by) ||
               !approval.approved_by.some(entry => String(entry.user?.id) === String(viewer.id))) return uncertainReview

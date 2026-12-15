@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function GitLabChanges({ component, sidebarRight, ...props }) {
+    function GitLabChanges({ component, ...props }) {
       const { sidebar, tab: reviewTab } = props.useTabInfo()
       const { revision: navigationRevision, params } = reviewTab.navigation
       const choices = props.useStore(store => store.byTab[reviewTab.id])
@@ -95,11 +95,11 @@ window.__ModuleLoader__.load({
         appliedReviewDefaults.set(reviewTab.signal, navigationRevision)
 
         if (!choices.hideTests) props.actions.toggledTests(reviewTab.id)
-        if (!sidebar.fullscreen) {
-          const target = sidebarRight.commandTarget?.(null)
-          if (target?.tabId === reviewTab.id) sidebarRight.toggleFullscreen?.(target)
-        }
-      }, [review, params, navigationRevision, reviewTab, choices, sidebar.fullscreen, sidebarRight, props.actions])
+      }, [review, params, navigationRevision, reviewTab, choices, props.actions])
+      return h(component, props)
+    }
+
+    function GitLabReviewContent({ component, ...props }) {
 
       const [confirmed, setConfirmed] = useState(() => new Set())
       const [revision, setRevision] = useState(0)
@@ -142,28 +142,39 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function registerGitLabForgeView(slots, sidebarRight) {
-      const name = 'sidebar.right.pane.tab'
+    function registerGitLabForgeView(slots) {
+      const body = 'sidebar.right.pane.tab'
+      const title = 'sidebar.right.pane.tab.title'
       const key = '@deepseek-ai/dsh-experimental-client-ui-forge/changes'
-      return slots.inject(name, () => {
+      return slots.inject(title, () => {
         let original
+        let store
         let wrapped
         let unregister
+        const source = name => slots.entries(name).find(item =>
+          item.options.key === key && item.locale === 'forgePanel' && item.component !== wrapped)
         const sync = () => {
-          const entry = slots.entries(name).find(item => item.options.key === key && item.locale === 'forgePanel' && item.component !== wrapped)
-          if (entry === original) return
+          const changes = source(body)
+          // Forge owns the body’s child slots. Keep its renderer and share its store with the title.
+          const name = changes?.children ? title : body
+          const entry = changes && source(name)
+          if (entry === original && store === changes?.store) return
           original = entry
+          store = changes?.store
           unregister?.()
           unregister = undefined
           if (!entry) return
+          const component = name === title ? entry.component
+            : props => h(GitLabReviewContent, { ...props, component: entry.component })
           wrapped = props => isGitLabDiff(props.useTabInfo().tab.contentId)
-            ? h(GitLabChanges, { ...props, component: entry.component, sidebarRight }) : h(entry.component, props)
+            ? h(GitLabChanges, { ...props, component }) : h(entry.component, props)
           unregister = slots.register({ name, key, priority: (entry.options.priority ?? 0) - 1,
-            inject: entry.inject, store: entry.store, locale: entry.locale }, wrapped)
+            inject: entry.inject, store, locale: entry.locale }, wrapped)
         }
-        const unsubscribe = slots.subscribe(name, sync)
+        const stopBody = slots.subscribe(body, sync)
+        const stopTitle = slots.subscribe(title, sync)
         sync()
-        return () => { unsubscribe(); unregister?.() }
+        return () => { stopBody(); stopTitle(); unregister?.() }
       })
     }
     const labels = {
@@ -2098,7 +2109,7 @@ window.__ModuleLoader__.load({
           }, 'workbench: TAPD session entry')
         })
         ctx.inject(['remote', 'remote.forgePanel', 'uiSession', 'layout', 'sidebarRight'], scope => {
-          registerGitLabForgeView(scope.slots, scope.sidebarRight)
+          registerGitLabForgeView(scope.slots)
           scope.effect(() => {
             const selection = scope.uiSession.adapter.current
             const panel = scope.layout.panelInfo
@@ -2125,6 +2136,7 @@ window.__ModuleLoader__.load({
               scope.layout.selectPanel(null)
               try {
                 scope.sidebarRight.openResource(address, { destination: 'sidebar', params: { workbenchReview: true } })
+                scope.sidebarRight.enterFullscreen()
               } catch {
                 scope.layout.selectPanel(tab)
                 throw new Error('MR 已关联到当前会话。请从会话右侧的审查面板打开变更。')
