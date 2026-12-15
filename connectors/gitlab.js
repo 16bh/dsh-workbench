@@ -258,6 +258,8 @@ export function attachGitLabForge(ctx, runCli) {
   ctx.inject(['forge', 'credentials'], scope => {
     const configRef = 'DSH_WORKBENCH_GITLAB'
     let forgeHost
+    let registration
+    const forgeProvider = () => createForgeProvider(() => forgeHost, runCli)
     let revision = 0
     async function loadForgeHost() {
       const requested = ++revision
@@ -271,14 +273,23 @@ export function attachGitLabForge(ctx, runCli) {
       } catch {
         // A disabled or unreadable connection must not be used by Forge.
       }
-      if (requested === revision) forgeHost = host
+      if (requested !== revision) return
+      // Forge reserves each host for one provider. Leave native connections in place.
+      if (host && scope.forge.viewerSources?.().some(source => source.hosts.includes(host))) host = undefined
+      if (host === forgeHost) return
+      forgeHost = host
+      registration?.replace?.(forgeProvider())
     }
     scope.on('credentials/reference-updated', ref => {
       if (ref === configRef) return loadForgeHost()
     })
+    scope.on('forge/providers-changed', name => {
+      if (name === 'gitlab') return loadForgeHost()
+    })
     scope.effect(async () => {
       await loadForgeHost()
-      return scope.forge.register(createForgeProvider(() => forgeHost, runCli))
+      registration = scope.forge.register(forgeProvider())
+      return registration
     }, 'workbench: GitLab Forge provider')
   })
 }

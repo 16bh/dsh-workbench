@@ -135,11 +135,13 @@ function snapshot(ref, mr) {
 }
 
 export function createForgeProvider(configuredHost, runCli) {
+  const forge = 'workbench-gitlab'
+  const host = configuredHost()
   function repository(url) {
     if (url.protocol !== 'https:' || url.host !== configuredHost() || url.username || url.password) return undefined
     const segments = url.pathname.slice(1).split('/')
     if (segments.length < 2 || !segments.every(segment => namespaceSegment.test(segment))) return undefined
-    return { forge: 'gitlab', host: url.host, owner: segments.slice(0, -1).join('/'), name: segments.at(-1) }
+    return { forge, host: url.host, owner: segments.slice(0, -1).join('/'), name: segments.at(-1) }
   }
 
   const projectPath = repo => repo.owner + '/' + repo.name
@@ -177,7 +179,7 @@ export function createForgeProvider(configuredHost, runCli) {
   }
 
   return {
-    forge: 'gitlab',
+    forge, hosts: host ? [host] : [], label: 'GitLab', changeRequestNoun: 'merge-request',
     repositoryFromRemote() { return undefined },
     changeRequestFromUrl(value) {
       try {
@@ -195,7 +197,7 @@ export function createForgeProvider(configuredHost, runCli) {
     async fetch(refs, signal) {
       return new Map(await Promise.all(refs.map(async ref => {
         const { repository: repo, number } = ref
-        const key = ('gitlab:' + repo.host + '/' + projectPath(repo) + '#' + number).toLowerCase()
+        const key = (forge + ':' + repo.host + '/' + projectPath(repo) + '#' + number).toLowerCase()
         try {
           return [key, snapshot(ref, await readMr(ref, signal))]
         } catch (error) {
@@ -247,7 +249,7 @@ export function createForgeProvider(configuredHost, runCli) {
         const discussions = await request(ref.repository.host, mrEndpoint(ref) + '/discussions?per_page=100', signal)
         const mr = await readMr(ref, signal)
         if ((mr.sha ?? mr.diff_refs?.head_sha) !== headSha) return stale
-        return { headSha, viewer: null, pendingReview: null, viewerCanReview: false, truncated: discussions.length === 100,
+        return { headSha, viewer: null, pendingReview: null, viewerCanReview: false, reviewEvents: [], truncated: discussions.length === 100,
           threads: discussions.map(discussion => reviewThread(discussion, mr.web_url, headSha)).filter(Boolean) }
       } catch (error) {
         signal.throwIfAborted()
