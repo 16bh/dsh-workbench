@@ -5,6 +5,11 @@ const namespaceSegment = /^[a-z0-9_][a-z0-9_.-]*$/i
 const unsupported = { code: 'failed', message: '请在 GitLab 工作台或网页执行此操作。' }
 const stale = { code: 'stale', message: 'MR 的提交已更新，请刷新后重新查看。' }
 const tooLarge = { code: 'too-large', message: 'GitLab 返回的变更超过工作台读取上限。' }
+const diffStatsQuery = `query WorkbenchDiffStats($path: ID!, $iid: String!) {
+  project(fullPath: $path) {
+    mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } }
+  }
+}`
 
 function readFailure(error) {
   if (error.code === 'stale') return stale
@@ -117,7 +122,7 @@ function unifiedDiff(file) {
   return lines.join('\n') + '\n' + patch + (patch && !patch.endsWith('\n') ? '\n' : '')
 }
 
-function snapshot(ref, mr) {
+function snapshot(ref, mr, stats) {
   const headSha = mr.sha ?? mr.diff_refs?.head_sha
   if (!sha.test(headSha) || !['opened', 'closed', 'merged', 'locked'].includes(mr.state)) {
     throw new Error('GitLab merge request status is not available')
@@ -126,7 +131,8 @@ function snapshot(ref, mr) {
     ref, url: mr.web_url, title: mr.title, state: mr.state === 'opened' ? 'open' : mr.state === 'merged' ? 'merged' : 'closed',
     draft: Boolean(mr.draft ?? mr.work_in_progress), author: mr.author?.username ?? null,
     headBranch: mr.source_branch, headSha, baseBranch: mr.target_branch, baseSha: mr.diff_refs?.base_sha,
-    additions: 0, deletions: 0, mergeability: mr.has_conflicts ? 'conflicting' : 'unknown',
+    additions: stats?.additions ?? 0, deletions: stats?.deletions ?? 0,
+    mergeability: mr.has_conflicts ? 'conflicting' : 'unknown',
     mergeReady: false, mergeMethods: [], branchUpdates: [], reviewDecision: 'none', reviewers: [],
     reviewersTruncated: false, canRequestReviews: false, checks: [], checksRollup: 'none',
     checksTruncated: false, canRerunChecks: false, unresolvedThreads: 0, threadsTruncated: false,
@@ -160,6 +166,15 @@ export function createForgeProvider(configuredHost, runCli) {
 
   async function readMr(ref, signal) {
     return request(ref.repository.host, mrEndpoint(ref), signal)
+  }
+
+  async function readDiffStats(ref, signal) {
+    const result = await runCli('glab', ['api', '--hostname', ref.repository.host, 'graphql',
+      '-f', 'query=' + diffStatsQuery, '-f', 'path=' + projectPath(ref.repository), '-f', 'iid=' + ref.number], signal)
+    signal.throwIfAborted()
+    const stats = result?.data?.project?.mergeRequest?.diffStatsSummary
+    return Number.isSafeInteger(stats?.additions) && stats.additions >= 0 &&
+      Number.isSafeInteger(stats?.deletions) && stats.deletions >= 0 ? stats : null
   }
 
   async function readApprovals(ref, signal) {
@@ -203,7 +218,11 @@ export function createForgeProvider(configuredHost, runCli) {
         const { repository: repo, number } = ref
         const key = (forge + ':' + repo.host + '/' + projectPath(repo) + '#' + number).toLowerCase()
         try {
-          return [key, snapshot(ref, await readMr(ref, signal))]
+          const [mr, stats] = await Promise.all([
+            readMr(ref, signal),
+            readDiffStats(ref, signal).catch(error => { signal.throwIfAborted(); return null }),
+          ])
+          return [key, snapshot(ref, mr, stats)]
         } catch (error) {
           signal.throwIfAborted()
           return [key, readFailure(error)]
