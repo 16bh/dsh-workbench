@@ -532,12 +532,8 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function tapdTitle(item) {
+    function singleLineTitle(item) {
       return item.title.replace(/[\r\n]+/g, ' ') || '未命名'
-    }
-
-    function tapdReference(item) {
-      return '【' + tapdTitle(item) + '】\n' + item.url
     }
 
     function tapdSessionKey(item) {
@@ -676,7 +672,7 @@ window.__ModuleLoader__.load({
         const navigation = layout.beginNavigation()
         const binding = parseTapdBinding(localStorage.getItem(key))
         let sessionId = binding?.sessionId
-        const prompt = '处理 TAPD：' + tapdTitle(item) + '\n' + item.url
+        const prompt = '处理 TAPD：' + singleLineTitle(item) + '\n' + item.url
 
         function open() {
           if (navigation.aborted) return
@@ -736,10 +732,13 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState('')
       const actions = useRef(null)
       const menuButton = useRef(null)
-      const canApprove = provider.canApproveMr && activeGroup === 'review' && item.groups.includes('review')
-      const canOpenForge = provider.id === 'gitlab' && Boolean(openForgeReview)
-      const canCopy = provider.id === 'tapd'
-      const binding = canCopy && tapdSessionScope ? readTapdBinding(item) : null
+      const isTapd = provider.id === 'tapd'
+      const isGitLab = provider.id === 'gitlab'
+      const canCopy = isTapd || isGitLab
+      const canEdit = provider.canUpdateMr && matchesStatus(item.status, 'open')
+      const canApprove = canEdit && provider.canApproveMr && activeGroup === 'review' && item.groups.includes('review')
+      const canOpenForge = isGitLab && Boolean(openForgeReview)
+      const binding = isTapd && tapdSessionScope ? readTapdBinding(item) : null
       const boundSessionId = binding?.sessionId
       const archived = archivedTapdSessions.has(boundSessionId)
       const catalogReady = sessionCatalog?.phase === 'ready'
@@ -782,7 +781,8 @@ window.__ModuleLoader__.load({
           dismissMenu()
           return
         }
-        placeMenu(canCopy ? binding ? 118 : tapdSessionScope ? 80 : 48 : canApprove ? 120 : 90)
+        if (isTapd) placeMenu(binding ? 118 : tapdSessionScope ? 80 : 48)
+        else placeMenu(canApprove ? 150 : canEdit ? 120 : 48)
       }
 
       function showSessionPicker() {
@@ -816,10 +816,11 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function copyTapdItem() {
+      async function copyReference() {
         setError('')
         try {
-          await navigator.clipboard.writeText(tapdReference(item))
+          const title = singleLineTitle(item)
+          await navigator.clipboard.writeText(isTapd ? '【' + title + '】\n' + item.url : item.url + '  ' + title)
           if (actions.current?.contains(document.activeElement)) menuButton.current?.focus({ preventScroll: true })
           dismissMenu()
           onCopy()
@@ -904,17 +905,16 @@ window.__ModuleLoader__.load({
       const date = item.updatedAt ? new Date(item.updatedAt) : null
       const dateText = date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : ''
       const isDraft = item.status === 'draft'
-      const canEdit = provider.canUpdateMr && matchesStatus(item.status, 'open')
       const number = provider.id === 'github' ? githubNumber(item) : undefined
       return h('li', { className: 'dsh-wb-row' },
         h('div', { className: 'dsh-wb-item-head' },
           h('a', {
             className: 'dsh-wb-title', href: item.url, target: '_blank', rel: 'noopener noreferrer',
             'aria-current': tapdSelected || undefined,
-            onClick: canCopy || canOpenForge ? event => {
+            onClick: isTapd || canOpenForge ? event => {
               if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
               event.preventDefault()
-              if (canCopy) onOpenTapd(item, event.currentTarget)
+              if (isTapd) onOpenTapd(item, event.currentTarget)
               else if (!pending && !confirmClose) openReview(event.currentTarget)
             } : undefined,
           },
@@ -926,12 +926,12 @@ window.__ModuleLoader__.load({
             },
           },
             h('button', {
-              className: 'dsh-wb-mr-trigger', type: 'button', ref: menuButton, 'aria-label': canCopy ? '更多 TAPD 操作' : '更多 MR 操作',
+              className: 'dsh-wb-mr-trigger', type: 'button', ref: menuButton, 'aria-label': isTapd ? '更多 TAPD 操作' : '更多 MR 操作',
               'aria-expanded': Boolean(menu), disabled: pending, onClick: toggleMenu,
             }, icon(IconEllipsisOutlineRegular) || '⋯'),
-            menu && h('div', { className: 'dsh-wb-mr-menu', 'data-direction': menu, role: 'group', 'aria-label': canCopy ? 'TAPD 操作' : 'MR 操作' },
-              canCopy && !bindingSession && h('button', { type: 'button', onClick: copyTapdItem }, '复制标题和链接'),
-              canCopy && tapdSessionScope && !bindingSession && h('button', { type: 'button', disabled: pending,
+            menu && h('div', { className: 'dsh-wb-mr-menu', 'data-direction': menu, role: 'group', 'aria-label': isTapd ? 'TAPD 操作' : 'MR 操作' },
+              canCopy && !bindingSession && h('button', { type: 'button', disabled: confirmClose, onClick: copyReference }, '复制标题和链接'),
+              isTapd && tapdSessionScope && !bindingSession && h('button', { type: 'button', disabled: pending,
                 onClick: showSessionPicker }, binding ? '更换绑定' : '绑定已有会话'),
               binding && !bindingSession && h('button', { type: 'button', disabled: pending,
                 onClick: unbindSession }, '解除绑定'),
@@ -968,7 +968,7 @@ window.__ModuleLoader__.load({
             item.checks && h(Badge, { value: item.checks, prefix: '检查' }),
             item.review && h(Badge, { value: item.review, prefix: '评审' }),
             pending && !confirmClose && h('span', { role: 'status' }, '处理中…'))),
-        canCopy && tapdSessionScope && h('div', { className: 'dsh-wb-session-row' },
+        isTapd && tapdSessionScope && h('div', { className: 'dsh-wb-session-row' },
           sessionLabel && h('span', { className: 'dsh-wb-meta dsh-wb-session-caption', title: sessionLabel }, sessionLabel),
           archived && h('button', { className: 'dsh-wb-quiet dsh-wb-session-trigger', type: 'button',
             disabled: pending, onClick: unarchiveSession }, '取消归档'),
